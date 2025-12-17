@@ -1,0 +1,111 @@
+# Environment Variables and Secrets
+.env
+.env.local
+.env.*.local
+.env.example
+
+# OpenTofu / Terraform
+.terraform/
+.terraform.lock.hcl
+terraform.tfstate
+terraform.tfstate.*
+terraform.auto.tfvars
+terraform.tfvars
+terraform.auto.tfvars.json
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+infrastructure/opentofu/fetch-weather-data/terraform.tfvars
+
+# OpenTofu-generated configuration files
+.dag-config.env
+
+# API Keys and Credentials
+*.key
+*.pem
+*.p8
+.aws/
+.gcp/
+credentials.json
+secrets.json
+client_secret.json
+token.json
+
+# Vault
+infrastructure/vault-data/
+*.vault-token
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# IDE and Editor Files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+.AppleDouble
+.LSOverride
+*.sublime-workspace
+.project
+.pydevproject
+.settings/
+*.iml
+.gradle
+
+# Docker volumes (local development)
+data/
+postgres-db-volume/
+airflow-logs/
+airflow-plugins/
+airflow-config/
+duckdb-data/
+
+# Logs
+logs/
+*.log
+airflow/logs/
+
+# Local configuration
+local.tf
+local.tfvars
+
+# Temporary files
+*.tmp
+*.bak
+.cache/
+tmp/
+
+
+CLAUDE.md
+deploy-fetch-weather-data.sh
+__pycache__
