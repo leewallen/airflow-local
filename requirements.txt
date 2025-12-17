@@ -1,0 +1,43 @@
+# Local Development Requirements
+# Note: Apache Airflow 2.7.3 runs in Docker container
+# This file contains dependencies for local testing and utilities only
+# Compatible with Python 3.9+
+
+# Database drivers and utilities
+duckdb>=0.9.0
+psycopg2-binary>=2.9.0
+sqlalchemy>=2.0.0
+
+# Data processing and APIs
+pandas>=2.0.0
+requests>=2.31.0
+
+# Visualization libraries
+matplotlib>=3.7.0
+plotly>=5.18.0
+seaborn>=0.13.0
+kaleido>=0.2.1  # For plotly static image export
+
+# Testing and code quality
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-mock>=3.11.0
+black>=23.0.0
+flake8>=6.0.0
+isort>=5.12.0
+mypy>=1.5.0
+
+# Utilities
+click>=8.1.0
+python-dotenv>=1.0.0
+pyyaml>=6.0  # For configuration files
+
+# Vault and OAuth2 Integration
+hvac==2.1.0  # HashiCorp Vault Python client
+google-auth==2.27.0  # Google authentication library
+google-auth-oauthlib==1.2.0  # OAuth2 for Google services
+
+# Optional: For DAG syntax checking without running full Airflow
+# If you want to test DAG syntax locally before pushing to Docker:
+# Uncomment the line below and run: pip install -r requirements-airflow.txt
+# See requirements-airflow.txt for Airflow-specific dependencies

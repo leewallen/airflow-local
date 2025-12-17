@@ -1,0 +1,436 @@
+# =============================================================================
+# Apache Airflow Local Development Environment
+# =============================================================================
+# This Docker Compose file sets up a complete Airflow environment with:
+# - Airflow (webserver, scheduler, worker, triggerer)
+# - PostgreSQL (metadata database)
+# - Redis (Celery message broker)
+# - DuckDB (analytical database)
+# - MailHog (email testing)
+# - HashiCorp Vault (secrets management)
+#
+# Copy .env.example to .env and configure your environment variables
+# =============================================================================
+
+# =============================================================================
+# Common Airflow Configuration Template
+# =============================================================================
+x-airflow-common:
+  &airflow-common
+  # Use official Apache Airflow image
+  image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:2.10.4}
+  environment:
+    &airflow-common-env
+    # Executor Configuration
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+
+    # Database Configuration
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-airflow}:${POSTGRES_PASSWORD:-airflow}@postgres/${POSTGRES_DB:-airflow}
+
+    # Celery Configuration
+    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://${POSTGRES_USER:-airflow}:${POSTGRES_PASSWORD:-airflow}@postgres/${POSTGRES_DB:-airflow}
+    AIRFLOW__CELERY__BROKER_URL: redis://:@redis:6379/0
+
+    # Security Configuration
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW__CORE__FERNET_KEY:-}
+    AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session'
+
+    # DAG Configuration
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+
+    # Scheduler Configuration
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
+
+    # Email Configuration (MailHog)
+    AIRFLOW__SMTP__SMTP_HOST: ${SMTP_HOST:-mailhog}
+    AIRFLOW__SMTP__SMTP_PORT: ${SMTP_PORT:-1025}
+    AIRFLOW__SMTP__SMTP_MAIL_FROM: ${SMTP_MAIL_FROM:-airflow@example.com}
+    AIRFLOW__SMTP__SMTP_STARTTLS: 'false'
+    AIRFLOW__SMTP__SMTP_USER: ''
+    AIRFLOW__SMTP__SMTP_PASSWORD: ''
+
+    # Optional Notifications
+    SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+
+    # Install Vault provider package (disabled during initial startup)
+    _PIP_ADDITIONAL_REQUIREMENTS: ${_PIP_ADDITIONAL_REQUIREMENTS:-}
+
+    # Vault Secrets Backend Configuration (empty by default, enabled after first successful start)
+    AIRFLOW__SECRETS__BACKEND: ${AIRFLOW__SECRETS__BACKEND:-}
+    AIRFLOW__SECRETS__BACKEND_KWARGS: ${AIRFLOW__SECRETS__BACKEND_KWARGS:-}
+
+  volumes:
+    - ../../dags:/opt/airflow/dags
+    - airflow-logs:/opt/airflow/logs
+    - airflow-plugins:/opt/airflow/plugins
+    - airflow-config:/opt/airflow/config
+
+  user: "${AIRFLOW_UID:-50000}:0"
+
+  depends_on:
+    &airflow-common-depends-on
+    redis:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+
+  networks:
+    - airflow-network
+
+  # Host mappings for accessing host machine resources
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+    - "hue-bridge.local:host-gateway"  # Routes Hue bridge hostname through host gateway
+
+  # Resource Limits
+  deploy:
+    resources:
+      limits:
+        cpus: '2.0'
+        memory: 2G
+      reservations:
+        cpus: '0.5'
+        memory: 512M
+
+# =============================================================================
+# Services
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL - Airflow Metadata Database
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: airflow-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-airflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-airflow}
+      POSTGRES_DB: ${POSTGRES_DB:-airflow}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-airflow}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    networks:
+      - airflow-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "hue-bridge.local:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  # ---------------------------------------------------------------------------
+  # Redis - Celery Message Broker
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7.4-alpine
+    container_name: airflow-redis
+    expose:
+      - 6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - airflow-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "hue-bridge.local:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+        reservations:
+          cpus: '0.1'
+          memory: 128M
+
+  # ---------------------------------------------------------------------------
+  # DuckDB - Analytical Database
+  # ---------------------------------------------------------------------------
+  duckdb:
+    image: apecloud/myduckserver:latest
+    container_name: airflow-duckdb
+    environment:
+      SUPERUSER: ${DUCKDB_USER:-duckdb}
+      SUPERUSER_PASSWORD: ${DUCKDB_PASSWORD:-duckdb}
+      DATABASE: ${DUCKDB_DATABASE:-myduck}
+    ports:
+      - "${DUCKDB_POSTGRES_PORT:-15432}:5432"  # PostgreSQL wire protocol
+      - "${DUCKDB_MYSQL_PORT:-13306}:3306"     # MySQL wire protocol
+    volumes:
+      - duckdb-data:/var/lib/duckdb
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$SUPERUSER_PASSWORD psql -h localhost -U postgres -d myduck -c 'SELECT 1;' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - airflow-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "hue-bridge.local:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+  # ---------------------------------------------------------------------------
+  # Airflow Webserver - Web UI
+  # ---------------------------------------------------------------------------
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: airflow-webserver
+    command: webserver
+    ports:
+      - "${AIRFLOW_WEBSERVER_PORT:-8080}:8080"
+    environment:
+      <<: *airflow-common-env
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: 'true'
+      AIRFLOW__WEBSERVER__RBAC: 'true'
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ---------------------------------------------------------------------------
+  # Airflow Scheduler - Task Scheduling
+  # ---------------------------------------------------------------------------
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: airflow-scheduler
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ---------------------------------------------------------------------------
+  # Airflow Worker - Task Execution
+  # ---------------------------------------------------------------------------
+  airflow-worker:
+    <<: *airflow-common
+    container_name: airflow-worker
+    command: celery worker
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - 'celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}" || celery --app airflow.executors.celery_executor.app inspect ping -d "celery@$${HOSTNAME}"'
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    environment:
+      <<: *airflow-common-env
+      DUMB_INIT_SETSID: "0"
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ---------------------------------------------------------------------------
+  # Airflow Triggerer - Deferred Task Triggering
+  # ---------------------------------------------------------------------------
+  airflow-triggerer:
+    <<: *airflow-common
+    container_name: airflow-triggerer
+    command: triggerer
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ---------------------------------------------------------------------------
+  # Airflow Init - Database Migration & Setup
+  # ---------------------------------------------------------------------------
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        # Setup directories (requires root)
+        if [ "$(id -u)" = "0" ]; then
+          mkdir -p /sources/logs /sources/dags /sources/plugins
+          chown -R "${AIRFLOW_UID:-50000}:0" /sources/{logs,dags,plugins}
+        fi
+        # Run airflow as the configured user
+        exec /entrypoint airflow version
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: 'true'
+      _AIRFLOW_WWW_USER_CREATE: 'true'
+      _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:-airflow}
+      _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:-airflow}
+      # Run as root initially for directory setup, entrypoint will handle user switching
+      _AIRFLOW_INIT_ENSURE_UID_GID: "true"
+    user: "0:0"
+    volumes:
+      - ../../dags:/sources/dags
+      - airflow-logs:/sources/logs
+      - airflow-plugins:/sources/plugins
+      - airflow-config:/sources/config
+
+  # ---------------------------------------------------------------------------
+  # Airflow CLI - Command Line Interface (Debug Profile)
+  # ---------------------------------------------------------------------------
+  airflow-cli:
+    <<: *airflow-common
+    container_name: airflow-cli
+    profiles:
+      - debug
+    environment:
+      <<: *airflow-common-env
+      CONNECTION_CHECK_MAX_COUNT: "0"
+    command:
+      - bash
+      - -c
+      - airflow
+
+  # ---------------------------------------------------------------------------
+  # MailHog - Email Testing Tool
+  # ---------------------------------------------------------------------------
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    platform: linux/amd64
+    container_name: airflow-mailhog
+    ports:
+      - "${SMTP_PORT:-1025}:1025"              # SMTP server
+      - "${MAILHOG_WEB_PORT:-8025}:8025"       # Web UI
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "1025"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - airflow-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "hue-bridge.local:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 256M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+
+  # ---------------------------------------------------------------------------
+  # JupyterLab - Interactive Data Analysis
+  # ---------------------------------------------------------------------------
+  jupyterlab:
+    image: jupyter/scipy-notebook:latest
+    container_name: airflow-jupyterlab
+    ports:
+      - "${JUPYTER_PORT:-8888}:8888"
+    environment:
+      JUPYTER_ENABLE_LAB: "yes"
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-airflow}
+    volumes:
+      - jupyter-notebooks:/home/jovyan/work
+      - ../../dags:/home/jovyan/dags:ro  # Read-only access to DAGs
+    command: >
+      bash -c "
+      pip install --quiet duckdb duckdb-engine psycopg2-binary sqlalchemy &&
+      start-notebook.sh --NotebookApp.token='${JUPYTER_TOKEN:-airflow}'
+      "
+    restart: unless-stopped
+    networks:
+      - airflow-network
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "hue-bridge.local:host-gateway"
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  airflow-network:
+    name: airflow-network
+    external: true
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  postgres-db-volume:
+    name: airflow-postgres-db
+    driver: local
+
+  airflow-logs:
+    name: airflow-logs
+    driver: local
+
+  airflow-plugins:
+    name: airflow-plugins
+    driver: local
+
+  airflow-config:
+    name: airflow-config
+    driver: local
+
+  duckdb-data:
+    name: airflow-duckdb-data
+    driver: local
+
+  jupyter-notebooks:
+    name: airflow-jupyter-notebooks
+    driver: local

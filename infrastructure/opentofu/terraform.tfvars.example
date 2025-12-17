@@ -1,0 +1,157 @@
+# ============================================================================
+# OpenTofu Variables Configuration Example
+# ============================================================================
+# Copy this file to terraform.tfvars and fill in your values
+# DO NOT commit terraform.tfvars to git (it contains secrets)
+# ============================================================================
+
+# ============================================================================
+# Required: OpenWeatherMap API Key
+# ============================================================================
+# Get your free API key from: https://openweathermap.org/api
+# Used by: fetch_weather_data DAG
+openweather_api_key = "REPLACE_THIS_WITH_YOUR_OPENWEATHER_API_KEY"
+
+# ============================================================================
+# User and Authentication
+# ============================================================================
+# Get your UID with: id -u
+# On macOS with standard setup, this is usually 501 or higher
+airflow_uid = 50000
+
+# Airflow web UI credentials
+airflow_user = "airflow"
+airflow_password = "REPLACE_THIS_WITH_SECURE_PASSWORD"
+
+# ============================================================================
+# Database Passwords
+# ============================================================================
+# PostgreSQL (Airflow metadata database)
+postgres_user = "airflow"
+postgres_password = "REPLACE_THIS_WITH_SECURE_PASSWORD"
+
+# DuckDB (Data warehouse)
+duckdb_password = "REPLACE_THIS_WITH_SECURE_PASSWORD"
+
+# ============================================================================
+# Philips Hue Integration (Optional)
+# ============================================================================
+# IP address of your Hue Bridge (use host.docker.internal for local proxy)
+hue_bridge_ip = "host.docker.internal"
+
+# Hue API key (get from bridge via https://developers.meethue.com/)
+hue_api_key = "REPLACE_THIS_WITH_YOUR_HUE_API_KEY"
+
+# Hue Bridge port (8889 for proxy on Mac, 80 for direct access)
+hue_bridge_port = 8889
+
+# Hue group ID for weather alerts (e.g., "84" for a group)
+# Used by: fetch_weather_data DAG (for weather alert notifications)
+hue_group_id = "84"
+
+# OR individual light IDs (comma-separated, e.g., "1,2,3")
+# Only used if hue_group_id is empty
+hue_light_ids = ""
+
+# Christmas lights group IDs
+# Used by: christmas_lights_inside_turn_on/off DAGs
+christmas_lights_inside_group_id = "92"
+
+# Used by: christmas_lights_outside_turn_on/off DAGs
+christmas_lights_outside_group_id = "93"
+
+# ============================================================================
+# Slack Integration (Optional)
+# ============================================================================
+# Slack webhook URL for weather alerts and reports
+# Used by: fetch_weather_data DAG, weather_aggregate_report DAG
+slack_webhook_url = "REPLACE_THIS_WITH_YOUR_SLACK_WEBHOOK_URL"
+
+# Slack bot token for file uploads (starts with xoxb-)
+# Used by: weather_aggregate_report DAG (for uploading charts)
+slack_bot_token = "REPLACE_THIS_WITH_YOUR_SLACK_BOT_TOKEN"
+
+# Slack channel ID for file uploads (e.g., C1234567890)
+# Used by: weather_aggregate_report DAG
+slack_channel_id = "REPLACE_THIS_WITH_YOUR_SLACK_CHANNEL_ID"
+
+# ============================================================================
+# Email Alert Configuration (Optional)
+# ============================================================================
+# Email addresses for weather alerts (extreme conditions)
+# Used by: fetch_weather_data DAG
+alert_recipients = [
+  "your-email@example.com"
+]
+
+# Email addresses for weather reports (statistics broadcast)
+# Used by: weather_aggregate_report DAG
+report_recipients = [
+  "your-email@example.com"
+]
+
+# ============================================================================
+# Weather Settings
+# ============================================================================
+# Temperature display unit: fahrenheit or celsius
+# Used by: fetch_weather_data DAG, weather_aggregate_report DAG
+temperature_unit = "fahrenheit"
+
+# Wind speed unit: mph or kph
+# Used by: fetch_weather_data DAG, weather_aggregate_report DAG
+wind_speed_unit = "mph"
+
+# Weather location (optional - default is Seattle, WA)
+openweather_location = {
+  latitude  = 47.7827
+  longitude = -122.1999
+  name      = "Bothell, WA"
+}
+
+# ============================================================================
+# DAG Schedule Configuration
+# ============================================================================
+# All schedules use cron expressions (minute hour day month day_of_week)
+# Reference: https://crontab.guru/
+
+# fetch_weather_data DAG - fetches current weather observations
+# Default: Every 30 minutes
+# fetch_weather_schedule = "*/30 * * * *"
+
+# christmas_lights_inside_turn_on DAG - turns on inside Christmas lights
+# Default: 4:00 PM Pacific daily
+# christmas_lights_inside_on_schedule = "0 16 * * *"
+
+# christmas_lights_inside_turn_off DAG - turns off inside Christmas lights
+# Default: 11:00 PM Pacific daily
+# christmas_lights_inside_off_schedule = "0 23 * * *"
+
+# christmas_lights_outside_turn_on DAG - turns on outside Christmas lights
+# Default: 4:00 PM Pacific daily
+# christmas_lights_outside_on_schedule = "0 16 * * *"
+
+# christmas_lights_outside_turn_off DAG - turns off outside Christmas lights
+# Default: 11:00 PM Pacific daily
+# christmas_lights_outside_off_schedule = "0 23 * * *"
+
+# fetch_hue_state_data DAG - fetches Hue light state observations
+# Default: Every 15 minutes
+# hue_state_schedule = "*/15 * * * *"
+
+# ============================================================================
+# Advanced Settings (Optional)
+# ============================================================================
+# Environment: dev, staging, or prod
+environment = "dev"
+
+# Airflow scheduler check interval (seconds)
+airflow_scheduler_interval = 5
+
+# DAG discovery interval (seconds)
+airflow_dag_discovery_interval = 60
+
+# Redis max memory
+redis_max_memory = "256mb"
+
+# Enable verbose logging
+enable_airflow_logging = true

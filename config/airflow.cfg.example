@@ -1,0 +1,65 @@
+# Example Airflow Configuration
+# Copy this to airflow.cfg and customize for your environment
+
+[core]
+# The home folder for airflow, default is ~/airflow
+airflow_home = /opt/airflow
+
+# The executor class to use
+executor = CeleryExecutor
+
+# The database connection string
+sql_alchemy_conn = postgresql+psycopg2://airflow:airflow@postgres/airflow
+
+# Celery result backend
+celery_result_backend = db+postgresql://airflow:airflow@postgres/airflow
+
+# Whether DAGs are paused at creation
+dags_are_paused_at_creation = True
+
+# Whether to load example DAGs
+load_examples = False
+
+# Whether to expose Airflow configuration via API
+expose_config = True
+
+# Logging level
+logging_level = INFO
+
+[scheduler]
+# Enable health check endpoint
+enable_health_check = True
+
+# Parsing interval in seconds
+dag_dir_list_interval = 60
+
+[webserver]
+# Port to run the web server on
+web_server_port = 8080
+
+# Expose configuration in web UI
+expose_config = True
+
+# Base log folder
+base_log_folder = /opt/airflow/logs
+
+# Authentication backend
+auth_backends = airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
+
+[celery]
+# Broker URL for Celery
+broker_url = redis://:@redis:6379/0
+
+# Result backend for Celery
+result_backend = db+postgresql://airflow:airflow@postgres/airflow
+
+# Number of worker processes
+worker_concurrency = 16
+
+[api]
+# Authorization for API
+auth_backends = airflow.api.auth.backend.basic_auth
+
+[database]
+# SQLAlchemy connection
+sql_alchemy_conn = postgresql+psycopg2://airflow:airflow@postgres/airflow
